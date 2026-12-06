@@ -1,71 +1,106 @@
-# config.py - every pin and every tunable number lives here.
-# Tune these on your practice track, then FREEZE the code before depositing the bot.
+# config.py v6 - 8 real sensors, T-junction fix
+# Only channels 0-7 are trusted. 0 = rightmost, 7 = leftmost reachable.
 
-# ---------------- PINS (your wiring) ----------------
-SEL_PINS = (11, 12, 13, 14)   # ARC-16 S0, S1, S2, S3
-MUX_EN   = 15                 # ARC-16 E (active LOW)
-SIG_PIN  = 28                 # ARC-16 SIG via 10k/20k divider -> ADC2
-LED_PIN  = 20                 # RED LED (GP20 -> 330R -> LED -> GND). Rulebook requires a red LED!
+# ---------------- PINS ----------------
+SEL_PINS = (11, 12, 13, 10)   # S3 moved off dead GP14 -> GP10
+MUX_EN   = 15
+SIG_PIN  = 28
+LED_PIN  = 20
+
+# ---------------- DISPLAY (0.96" SSD1306 OLED, I2C0) ----------------
+USE_DISPLAY = True     # False = bot ignores the display completely
+OLED_SDA  = 8          # GP8
+OLED_SCL  = 9          # GP9
+OLED_ADDR = 0x3C
+BOT_NAME  = 'FXCK'  # up to 8 chars shows large; longer shows small
 
 STBY = 22
-AIN1, AIN2, PWMA = 18, 19, 21   # channel A = RIGHT motor
-BIN1, BIN2, PWMB = 17, 16, 26   # channel B = LEFT motor
+AIN1, AIN2, PWMA = 18, 19, 21
+BIN1, BIN2, PWMB = 17, 16, 26
 LEFT_IS_A    = False
 INVERT_LEFT  = False
-INVERT_RIGHT = True            # A channel is mounted mirrored -> inverted
+INVERT_RIGHT = True
 PWM_FREQ = 20000
 
-# ---------------- SENSOR LAYOUT ----------------
-# ARC-16: index 0 = RIGHTMOST, 15 = LEFTMOST. Verify with test_sensors.py.
-LINE_IS_HIGH = False           # True if WHITE line gives a HIGHER raw reading than black
-FOLLOW_FIRST, FOLLOW_LAST = 4, 11   # front-arc sensors used for PID position
-CENTER_POS = (FOLLOW_FIRST + FOLLOW_LAST) * 500
-CENTER     = (6, 7, 8, 9)     # "is there a line straight ahead?"
-MID        = (7, 8)           # stop a pivot turn when these see the new line
-LEFT_SIDE  = (12, 13, 14, 15) # left branch detectors (incl. left wing tip)
-RIGHT_SIDE = (0, 1, 2, 3)     # right branch detectors (incl. right wing tip)
+# ---------------- ENCODERS ----------------
+ENC_L_A, ENC_L_B = 2, 3       # left motor  C1, C2
+ENC_R_A, ENC_R_B = 4, 5       # right motor C1, C2
+ENC_INVERT_L = True
+ENC_INVERT_R = False           # right motor is mounted mirrored, like INVERT_RIGHT
+COUNTS_PER_REV = 390            # measure with test_encoders.py, then fill in
+WHEEL_DIAM_MM  = 30            # measure your wheel, then fill in
 
-ON    = 500      # normalized 0..1000; above = white
-NOISE = 150      # ignore readings below this in the PID position
-MIN_SPAN = 4000  # raw (0..65535) white-black difference; below = weak sensor warning
-WIDE_COUNT = 6   # >= this many whites = a junction is starting (30mm line covers ~4)
-END_COUNT  = 15  # >= this many whites = END box (a cross junction can't light this many on the arc)
-END_CONFIRM = 10  # consecutive reads
+# ---------------- SENSOR LAYOUT (8 real channels) ----------------
+NUM_REAL     = 16
+LINE_IS_HIGH = False           # white ~15-18, black ~80-96
+
+FOLLOW_FIRST, FOLLOW_LAST = 4, 11   # full 16-sensor front arc, now that S3 works
+CENTER_POS = (FOLLOW_FIRST + FOLLOW_LAST) * 500   # = 7500
+CENTER     = (6, 7, 8, 9)
+MID        = (7, 8)
+LEFT_SIDE  = (12, 13, 14, 15)
+RIGHT_SIDE = (0, 1, 2, 3)
+FRONT      = (4, 5, 6, 7, 8, 9, 10, 11)
+
+ON    = 500
+NOISE = 150
+MIN_SPAN = 4000
+SIDE_MIN   = 2
+FRONT_WIDE = 8
+END_COUNT  = 15               # of 16 real sensors - near-total width, not just a wide crossbar
+END_CONFIRM = 20              # consecutive clean reads required - NO fallback exists anymore;
+                              # this is the ONLY way 'E' is ever returned.
 
 # ---------------- STRATEGY ----------------
-HAND = 'L'       # 'L' = left-hand rule, 'R' = right-hand rule
+HAND = 'R'   # insider info: this zonal track favours right-first; left loops
+MAX_DECISIONS = 60   # safety cap - real mazes finish well under this; a true
+                      # loop would otherwise burn the whole dry-run window
 UTURN_LEFT = True
-FOLLOW_ONLY = False   # True = just PID follow forever (for tuning KP/KD)
-DEBUG = True          # writes log.txt on dead-ends/finish. Set False before the event
+FOLLOW_ONLY = False
+DEBUG = False
 
-# ---------------- SPEEDS (0..1000) ----------------
-DRY_SPEED      = 400
-DRY_SCAN_SPEED = 250
-RUN_SPEED      = 600
-RUN_SCAN_SPEED = 350
-TURN_SPEED     = 350
-CAL_SPEED      = 300
-ALIGN_SPEED    = 220
+# ---------------- SPEEDS ----------------
+DRY_SPEED      = 350
+DRY_SCAN_SPEED = 200
+RUN_SPEED      = 1000
+RUN_SCAN_SPEED = 200
+TURN_SPEED     = 300
+CAL_SPEED      = 180
+ALIGN_SPEED    = 200
 
 # ---------------- PID ----------------
-KP = 0.07
+KP = 0.08
 KD = 0.5
 
-# ---------------- TIMINGS (ms) ----------------
-BOOT_WINDOW_MS  = 800   # press BOOTSEL during this blink window -> calibration mode
-CAL_MS          = 450   # one side of the calibration sweep
-CAL_SWEEPS      = 3
-AXLE_MS         = 60    # roll after scan so the wheel axle sits on the junction centre
-BLIND_90_MS     = 80    # spin blindly this long before looking for the new line
-BLIND_180_MS    = 250
-TURN_TIMEOUT_MS = 1500
-TURN_BRAKE_MS   = 25    # reverse pulse after a pivot to kill overshoot
-ARM_MS          = 80    # ignore junction sensors this long after a turn
-SCAN_TIMEOUT_MS = 600
-DEAD_CONFIRM    = 4     # consecutive all-black reads = line ended
-DEAD_ERR_MAX    = 1500  # only call it a dead end if we were centred (else it's a drift)
-RECOVER_MS      = 700
-END_PUSH_MS     = 250   # drive this far into the END box before stopping
 
+# ---------------- SPEED CONTROL (encoder PI) ----------------
+USE_SPEED_CTL    = True    # False = old open-loop behaviour
+SPEED_MM_PER_CMD = 0.75    # 1 command unit = 0.75 mm/s  (cmd 600 -> 450 mm/s)
+SPEED_DT_US      = 10000   # speed loop update period
+SPEED_KP         = 0.05    # duty units per (count/s) of error
+SPEED_KI         = 1.5
+SPEED_I_MAX      = 200     # clamp on the integral correction (duty units)
+WHEEL_TRIM = 0.0     # + speeds up LEFT target, - speeds up RIGHT target (fraction, e.g. 0.01 = 1%)
+
+# ---------------- TIMINGS ----------------
+BOOT_WINDOW_MS  = 1500
+CAL_MS          = 600
+CAL_SWEEPS      = 4
+AXLE_MS         = 60          # drive forward after scan when straight exists
+BACKUP_MS       = 50          # back up after scan when NO straight (T-junction fix)
+STOP_MS         = 30
+TURN_MIN_MS     = 80
+UTURN_MIN_MS    = 220
+TURN_TIMEOUT_MS = 2000
+TURN_BRAKE_MS   = 25
+SETTLE_MS       = 300
+SETTLE_ERR      = 400
+ARM_MS          = 150
+SCAN_PASS_MS    = 400
+SCAN_TIMEOUT_MS = 900
+DEAD_CONFIRM    = 11
+DEAD_ERR_MAX    = 1500
+RECOVER_MS      = 1100        # was 800 - wider pivot search before giving up to a human
+END_PUSH_MS     = 500         # was 250 - box is 400mm, bot is ~220mm: push further in
 CAL_FILE  = 'cal.json'
 PATH_FILE = 'path.json'
